@@ -84,7 +84,7 @@ stability.
     [transpose-frame], [undo-tree], [use-package], [visual-regexp],
     [`which-key`][which-key], and more
   * Major modes for editing many languages and configuration file
-    types
+    types; preliminary support for [tree-sitter]
   * Tested on GitHub Actions with [Docker] configuration included for
     all supported Emacs versions
 * [Zsh]
@@ -286,6 +286,7 @@ commented.
 [swiper]: https://github.com/abo-abo/swiper#swiper
 [tmux]: https://tmux.github.io/
 [transpose-frame]: https://www.emacswiki.org/emacs/TransposeFrame
+[tree-sitter]: https://www.masteringemacs.org/article/how-to-get-started-tree-sitter
 [typescript]: https://www.typescriptlang.org/
 [undo-tree]: http://www.dr-qubit.org/undo-tree.html
 [use-package]: https://github.com/jwiegley/use-package
