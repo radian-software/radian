@@ -1255,43 +1255,27 @@ active minibuffer, even if the minibuffer is not selected."
 ;; projects, etc. It then provides commands for quickly navigating
 ;; between and within these projects.
 (radian-use-package projectile
-  :defer 1
   :bind-keymap* (("C-c p" . projectile-command-map))
-  :init
-
-  ;; This macro does not define a proper indentation spec. In older
-  ;; versions of Emacs all macros starting with "def" were
-  ;; automatically indented like defuns, however that appears to no
-  ;; longer be the case, exposing the issue.
-  (put #'def-projectile-commander-method 'lisp-indent-function 'defun)
-
   :config
-
-  ;; Use Vertico (via `completing-read') for Projectile instead of
-  ;; IDO.
-  (setq projectile-completion-system 'default)
 
   ;; When switching projects, give the option to choose what to do.
   ;; This is a way better interface than having to remember ahead of
   ;; time to use a prefix argument on `projectile-switch-project'
   ;; (because, and please be honest here, when was the last time you
   ;; actually remembered to do that?).
-  (setq projectile-switch-project-action 'projectile-commander)
+  (setq projectile-switch-project-action #'projectile-dispatch)
 
-  (def-projectile-commander-method ?\C-m
-    "Find file in project."
-    (call-interactively #'find-file))
+  ;; Actually define the transient, once Projectile has been loaded.
+  ;; Otherwise we can't add things to it.
+  (require 'transient)
+  (projectile--dispatch-define)
+
+  (transient-insert-suffix 'projectile-dispatch "f"
+    '("RET" "manually" find-file))
 
   ;; Enable the mode again now that we have all the supporting hooks
   ;; and stuff defined.
   (projectile-mode +1)
-
-  (defun radian--projectile-indexing-method-p (method)
-    "Non-nil if METHOD is a safe value for `projectile-indexing-method'."
-    (memq method '(native alien)))
-
-  (put 'projectile-indexing-method 'safe-local-variable
-       #'radian--projectile-indexing-method-p)
 
   ;; Can't bind M-r because some genius bound ESC. *Never* bind ESC!
   (dolist (key '("C-r" "R"))
@@ -3157,61 +3141,25 @@ which is a problem)."
 ;;;; Go
 ;; https://golang.org/
 
-;; Package `go-mode' provides a major mode for Go.
-(radian-use-package go-mode
+;; Feature `go-ts-mode' provides a major mode for Go.
+(use-feature go-ts-mode
+  :mode "\\.go\\'"
+  :init
+
+  ;; In Emacs 29-30 there's an annoying behavior where just loading
+  ;; `go-ts-mode' will invoke `treesit-ready-p', which emits a warning
+  ;; unless the grammar is already downloaded. So byte-compiling
+  ;; generates that warning. Suppress it with a sledgehammer. There is
+  ;; surely a better way to do this but this will work for now.
+  (radian-when-compiletime (version< emacs-version "31")
+    (eval-when-compile
+      (ignore
+       (require 'warnings)
+       (add-to-list
+        'warning-suppress-log-types
+        '(treesit)))))
+
   :config
-
-  (defvar radian--go-defun-regexp
-    "^\\(const\\|func\\|import\\|interface\\|package\\|type\\|var\\)"
-    "Regexp matching top-level declarations in Go.")
-
-  (defun radian--go-beginning-of-defun (&optional arg)
-    "Move to beginning of current or previous top-level declaration."
-    (cond
-     ((null arg)
-      (cl-block nil
-        (while t
-          (re-search-backward radian--go-defun-regexp nil 'noerror)
-          (when (or (bobp)
-                    (eq (get-text-property (point) 'face)
-                        'font-lock-keyword-face))
-            (cl-return)))))
-     ((> arg 0)
-      (dotimes (_ arg)
-        (radian--go-beginning-of-defun)))
-     ((< arg 0)
-      ;; Yuck -- but we need to implement this, otherwise
-      ;; `end-of-defun' just does the wrong thing :/
-      (dotimes (_ (- arg))
-        (radian--go-beginning-of-defun)
-        (radian--go-end-of-defun)
-        (radian--go-end-of-defun))
-      (radian--go-beginning-of-defun))))
-
-  (defun radian--go-end-of-defun ()
-    "Move to end of current or previous top-level declaration.
-Only works if `radian--go-beginning-of-defun' was just called
-previously."
-    (dotimes (_ 2)
-      (cl-block nil
-        (while t
-          (re-search-forward radian--go-defun-regexp nil 'noerror)
-          (when (or (eobp)
-                    (save-excursion
-                      (beginning-of-line)
-                      (eq (get-text-property (point) 'face)
-                          'font-lock-keyword-face)))
-            (cl-return)))))
-    (beginning-of-line)
-    (go--backward-irrelevant 'stop-at-string)
-    (forward-line))
-
-  (radian-defhook radian--go-defun-setup ()
-    go-mode-hook
-    "Set up \\[beginning-of-defun] and \\[end-of-defun] correctly.
-See <https://github.com/dominikh/go-mode.el/issues/232>."
-    (setq-local beginning-of-defun-function #'radian--go-beginning-of-defun)
-    (setq-local end-of-defun-function #'radian--go-end-of-defun))
 
   (use-feature lsp-ui
     :config
@@ -4754,7 +4702,10 @@ are probably not going to be installed."
               process-environment))
       ;; As last resort fallback to the sleeping editor.
       (push (concat "ALTERNATE_EDITOR=" with-editor-sleeping-editor)
-            process-environment))))
+            process-environment)
+      ;; Work around bug in server.el of Emacs < 31.1.  #139
+      (when (member (getenv "TERM") '(nil ""))
+        (setenv "TERM" "dumb")))))
 
 ;; Package `transient' is the interface used by Magit to display
 ;; popups.

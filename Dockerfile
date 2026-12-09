@@ -1,4 +1,4 @@
-ARG VERSION
+ARG VERSION=31
 FROM silex/emacs:$VERSION
 
 ARG UID
@@ -13,4 +13,4 @@ WORKDIR /home/docker/radian
 # container filesystem with root ownership :/
 RUN mkdir -p "$HOME/.emacs.d/straight/repos"
 
-CMD bash
+CMD ["bash"]
